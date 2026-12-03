@@ -1,0 +1,53 @@
+{
+  "expo": {
+    "name": "أثر",
+    "slug": "athar",
+    "scheme": "athar",
+    "version": "1.0.0",
+    "description": "أثر (Athar) — مساحتك الخاصة للمهام والتركيز. يعمل محلياً دون حساب أو خادم.",
+    "orientation": "default",
+    "userInterfaceStyle": "automatic",
+    "icon": "./assets/images/app_logo_athar.png",
+    "splash": { "image": "./assets/images/app_logo_athar.png", "resizeMode": "contain", "backgroundColor": "#F8F8F2" },
+    "android": {
+      "package": "com.athar.local",
+      "versionCode": 1,
+      "adaptiveIcon": { "foregroundImage": "./assets/images/app_logo_athar.png", "backgroundColor": "#F8F8F2" },
+      "permissions": ["USE_BIOMETRIC", "USE_FINGERPRINT", "VIBRATE", "POST_NOTIFICATIONS"],
+      "blockedPermissions": ["android.permission.RECORD_AUDIO", "android.permission.READ_CONTACTS", "android.permission.ACCESS_FINE_LOCATION"]
+    },
+    "ios": { "bundleIdentifier": "com.athar.local", "supportsTablet": true, "infoPlist": { "NSFaceIDUsageDescription": "يستخدم أثر Face ID لحماية مساحتك الخاصة." } },
+    "web": { "bundler": "metro", "favicon": "./assets/images/app_logo_athar.png", "name": "أثر · Athar", "shortName": "أثر" },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "أثر — افتح مساحتك الخاصة باستخدام بصمة الوجه."
+        }
+      ],
+      "expo-notifications",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/images/app_logo_athar.png",
+          "imageWidth": 200,
+          "resizeMode": "contain",
+          "backgroundColor": "#F8F8F2"
+        }
+      ],
+      [
+        "expo-localization",
+        {
+          "supportedLocales": {
+            "android": ["ar", "en"],
+            "ios": ["ar", "en"]
+          }
+        }
+      ],
+      "expo-document-picker"
+    ],
+    "extra": { "supportsRTL": true, "forcesRTL": true, "appNameEnglish": "Athar", "privacy": "local-first" },
+    "experiments": { "typedRoutes": false }
+  }
+}
