@@ -1,0 +1,6 @@
+{
+  "name": "أثر — Athar",
+  "description": "تطبيق إدارة المهام اليومية الذكي والمخصص بالكامل دون اتصال بالإنترنت.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
