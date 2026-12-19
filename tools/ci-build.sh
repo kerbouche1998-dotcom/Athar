@@ -13,7 +13,7 @@ npm run build
 echo "== Capacitor config =="
 cat > capacitor.config.json <<'EOF'
 {
-"appId": "app.athar.tasks",
+"appId": "app.athar.tasks2",
 "appName": "أثر",
 "webDir": "dist",
 "plugins": {
