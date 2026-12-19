@@ -3,7 +3,9 @@ set -euo pipefail
 
 echo "== Install dependencies =="
 npm install --legacy-peer-deps
-npm install --no-save --legacy-peer-deps @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 @capacitor/assets@3
+REACT_VER="$(node -p "require('react/package.json').version")"
+echo "React version: $REACT_VER"
+npm install --no-save --legacy-peer-deps "react-is@$REACT_VER" @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 @capacitor/assets@3
 
 echo "== Build web app =="
 npm run build
@@ -31,7 +33,7 @@ for f in icon-only icon-foreground icon-background splash; do
 done
 if [ -f assets/splash.png ]; then cp assets/splash.png assets/splash-dark.png; fi
 if [ -f assets/icon-only.png ]; then
-  npx capacitor-assets generate --android
+  npx capacitor-assets generate --android || echo "Icon generation failed, continuing with default icons"
 else
   echo "No icon files found in repo root, using the default icon"
 fi
