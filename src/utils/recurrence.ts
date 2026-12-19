@@ -1,5 +1,5 @@
 import type { RecurrenceRule } from '../types';
-import { addDaysISO, addMonthsISO, getTodayISO, parseDateISO } from './dates';
+import { addDaysISO, addMonthsISO, getTodayISO, isValidDateISO, parseDateISO } from './dates';
 
 /**
  * Calculates the next due date (YYYY-MM-DD) for a recurring task when completed.
@@ -9,23 +9,27 @@ export function computeNextOccurrence(
   rule: RecurrenceRule,
   completionDateISO: string = getTodayISO()
 ): string {
-  const interval = Math.max(1, rule.interval || 1);
+  const interval = Math.max(1, Math.floor(rule.interval || 1));
+  const safeCompletion = isValidDateISO(completionDateISO) ? completionDateISO : getTodayISO();
 
   if (rule.type === 'after_completion') {
     const unit = rule.customUnit ?? 'days';
-    if (unit === 'days') return addDaysISO(completionDateISO, interval);
-    if (unit === 'weeks') return addDaysISO(completionDateISO, interval * 7);
-    return addMonthsISO(completionDateISO, interval);
+    if (unit === 'days') return addDaysISO(safeCompletion, interval);
+    if (unit === 'weeks') return addDaysISO(safeCompletion, interval * 7);
+    return addMonthsISO(safeCompletion, interval);
   }
 
-  const base = currentDueDate ?? completionDateISO;
+  const base = currentDueDate && isValidDateISO(currentDueDate) ? currentDueDate : safeCompletion;
 
   if (rule.type === 'daily') {
     return addDaysISO(base, interval);
   }
 
   if (rule.type === 'weekly') {
-    const weekdays = (rule.weekdays ?? []).slice().sort((a, b) => a - b);
+    const weekdays = (rule.weekdays ?? [])
+      .filter((d) => Number.isInteger(d) && d >= 0 && d <= 6)
+      .slice()
+      .sort((a, b) => a - b);
     if (weekdays.length === 0) {
       return addDaysISO(base, interval * 7);
     }
@@ -44,12 +48,24 @@ export function computeNextOccurrence(
   }
 
   if (rule.type === 'monthly') {
-    return addMonthsISO(base, interval, rule.monthDay);
+    const desiredDay =
+      rule.monthDay !== undefined ? rule.monthDay : parseDateISO(base).getDate();
+    return addMonthsISO(base, interval, desiredDay);
   }
 
   // custom
   const unit = rule.customUnit ?? 'days';
   if (unit === 'days') return addDaysISO(base, interval);
   if (unit === 'weeks') return addDaysISO(base, interval * 7);
-  return addMonthsISO(base, interval, rule.monthDay);
+  const desiredDay =
+    rule.monthDay !== undefined ? rule.monthDay : parseDateISO(base).getDate();
+  return addMonthsISO(base, interval, desiredDay);
+}
+
+export function isRecurrencePastEndDate(
+  nextDueDateISO: string,
+  rule: RecurrenceRule | null | undefined
+): boolean {
+  if (!rule?.endDate || !isValidDateISO(rule.endDate)) return false;
+  return nextDueDateISO > rule.endDate;
 }

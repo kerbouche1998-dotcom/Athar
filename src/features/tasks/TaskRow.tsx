@@ -2,22 +2,38 @@ import React, { useRef, useState } from 'react';
 import { motion, type PanInfo } from 'framer-motion';
 import {
   CalendarClock,
+  CalendarPlus,
   Check,
   GripVertical,
   Moon,
+  Pin,
+  Play,
   Repeat,
   Trash2,
 } from 'lucide-react';
 import { getPriorityColor, getT } from '../../i18n/translations';
+import { useFocusStore } from '../../store/useFocusStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import { useTaskStore } from '../../store/useTaskStore';
-import type { Task } from '../../types';
-import { formatDisplayDate, formatTimeDisplay, getTodayISO } from '../../utils/dates';
+import type { SwipeActionType, Task } from '../../types';
+import {
+  formatCustomFieldDisplay,
+  getCustomFieldChipColor,
+  hasCustomFieldValue,
+  isFieldVisibleForProject,
+} from '../../utils/customFields';
+import { useNativeUiStore } from '../../store/useNativeUiStore';
+import { formatDisplayDate, formatTimeDisplay, getEffectiveTodayISO } from '../../utils/dates';
+import {
+  formatPrayerAnchorLabel,
+  resolveTaskEffectiveTime24,
+} from '../../utils/prayerTimes';
 import { countSubtasks } from '../../utils/taskFilters';
 
 interface TaskRowProps {
   task: Task;
   showDragHandle?: boolean;
+  hideQuickActions?: boolean;
   onMoveUp?: () => void;
   onMoveDown?: () => void;
 }
@@ -25,24 +41,33 @@ interface TaskRowProps {
 export const TaskRow = React.memo(function TaskRow({
   task,
   showDragHandle = false,
+  hideQuickActions = false,
 }: TaskRowProps) {
   const toggleTaskCompletion = useTaskStore((s) => s.toggleTaskCompletion);
+  const toggleTaskPin = useTaskStore((s) => s.toggleTaskPin);
   const postponeTaskToTomorrow = useTaskStore((s) => s.postponeTaskToTomorrow);
   const deleteTask = useTaskStore((s) => s.deleteTask);
   const setActiveTaskDetailId = useTaskStore((s) => s.setActiveTaskDetailId);
-  const selectedTaskIds = useTaskStore((s) => s.selectedTaskIds);
+  const setSchedulePickerTaskId = useTaskStore((s) => s.setSchedulePickerTaskId);
+  const isSelected = useTaskStore((s) => s.selectedTaskIds.includes(task.id));
+  const selectionMode = useTaskStore((s) => s.selectedTaskIds.length > 0);
   const toggleSelectTask = useTaskStore((s) => s.toggleSelectTask);
   const projects = useTaskStore((s) => s.projects);
   const labels = useTaskStore((s) => s.labels);
+  const customFields = useTaskStore((s) => s.customFields);
+  const openFocus = useFocusStore((s) => s.openFocus);
 
   const language = useSettingsStore((s) => s.language);
   const density = useSettingsStore((s) => s.density);
+  const dayStartsAt = useSettingsStore((s) => s.dayStartsAt);
   const useHijri = useSettingsStore((s) => s.useHijri);
+  const swipeActions = useSettingsStore((s) => s.swipeActions);
+  const priorityStyles = useSettingsStore((s) => s.priorityStyles);
+  const prayer = useSettingsStore((s) => s.prayer);
   const flags = useSettingsStore((s) => s.featureFlags);
+  useNativeUiStore((s) => s.dayRolloverTick);
   const t = getT(language);
 
-  const isSelected = selectedTaskIds.includes(task.id);
-  const selectionMode = selectedTaskIds.length > 0;
   const isCompleted = task.status === 'completed';
 
   const longPressTimer = useRef<number | null>(null);
@@ -54,11 +79,24 @@ export const TaskRow = React.memo(function TaskRow({
     .map((id) => labels.find((l) => l.id === id))
     .filter(Boolean);
   const subCounts = countSubtasks(task.subtasks);
-  const todayISO = getTodayISO();
+  const todayISO = getEffectiveTodayISO(dayStartsAt);
   const isOverdue = Boolean(task.dueDate && task.dueDate < todayISO && !isCompleted);
+
+  const effectiveSwipe = flags.customGesturesAndDefaults
+    ? swipeActions
+    : { right: 'complete' as SwipeActionType, left: 'postpone' as SwipeActionType };
 
   const paddingClass =
     density === 'compact' ? 'py-2 px-3' : density === 'spacious' ? 'py-4 px-4' : 'py-3 px-3.5';
+
+  const visibleCardFields = flags.customFields
+    ? customFields.filter(
+        (cf) =>
+          cf.showOnCard &&
+          isFieldVisibleForProject(cf, task.projectId) &&
+          hasCustomFieldValue(cf, task.customFields?.[cf.id])
+      )
+    : [];
 
   const startLongPress = () => {
     longPressed.current = false;
@@ -87,15 +125,77 @@ export const TaskRow = React.memo(function TaskRow({
     setActiveTaskDetailId(task.id);
   };
 
+  const runSwipeAction = async (action: SwipeActionType) => {
+    switch (action) {
+      case 'complete':
+        await toggleTaskCompletion(task.id);
+        break;
+      case 'postpone':
+        await postponeTaskToTomorrow(task.id);
+        break;
+      case 'schedule':
+        setSchedulePickerTaskId(task.id);
+        break;
+      case 'delete':
+        await deleteTask(task.id);
+        break;
+      case 'pin':
+        await toggleTaskPin(task.id);
+        break;
+      case 'none':
+        break;
+    }
+  };
+
   const handleDragEnd = async (_: MouseEvent | TouchEvent | PointerEvent, info: PanInfo) => {
     setDragX(0);
     if (!flags.swipeActions) return;
-    if (info.offset.x > 95) {
-      await toggleTaskCompletion(task.id);
-    } else if (info.offset.x < -140) {
-      await deleteTask(task.id);
-    } else if (info.offset.x < -75) {
-      await postponeTaskToTomorrow(task.id);
+    if (info.offset.x > 95 && effectiveSwipe.right !== 'none') {
+      await runSwipeAction(effectiveSwipe.right);
+    } else if (info.offset.x < -75 && effectiveSwipe.left !== 'none') {
+      await runSwipeAction(effectiveSwipe.left);
+    }
+  };
+
+  const renderSwipeHint = (action: SwipeActionType) => {
+    switch (action) {
+      case 'complete':
+        return (
+          <span className="flex items-center gap-1.5 text-xs font-bold text-emerald-600 dark:text-emerald-400">
+            <Check className="w-4 h-4" />
+            <span>{t.actions.complete}</span>
+          </span>
+        );
+      case 'postpone':
+        return (
+          <span className="flex items-center gap-1.5 text-xs font-bold text-amber-600 dark:text-amber-400">
+            <CalendarClock className="w-4 h-4" />
+            <span>{t.actions.postpone}</span>
+          </span>
+        );
+      case 'schedule':
+        return (
+          <span className="flex items-center gap-1.5 text-xs font-bold text-blue-600 dark:text-blue-400">
+            <CalendarPlus className="w-4 h-4" />
+            <span>{t.planning.scheduleBtn}</span>
+          </span>
+        );
+      case 'delete':
+        return (
+          <span className="flex items-center gap-1.5 text-xs font-bold text-rose-500">
+            <Trash2 className="w-4 h-4" />
+            <span>{t.actions.delete}</span>
+          </span>
+        );
+      case 'pin':
+        return (
+          <span className="flex items-center gap-1.5 text-xs font-bold accent-text">
+            <Pin className="w-4 h-4" />
+            <span>{t.customization.pinnedBadge}</span>
+          </span>
+        );
+      default:
+        return <span />;
     }
   };
 
@@ -103,8 +203,21 @@ export const TaskRow = React.memo(function TaskRow({
   if (task.dueDate) {
     metaParts.push(formatDisplayDate(task.dueDate, language, flags.hijriDates && useHijri, todayISO));
   }
-  if (task.dueTime) {
-    metaParts.push(formatTimeDisplay(task.dueTime, language));
+  const effectiveTime24 = resolveTaskEffectiveTime24(
+    task,
+    task.dueDate || todayISO,
+    prayer,
+    flags.prayerTimes
+  );
+  if (flags.prayerTimes && task.prayerAnchor) {
+    const anchorStr = formatPrayerAnchorLabel(task.prayerAnchor, language);
+    metaParts.push(
+      effectiveTime24
+        ? `${anchorStr} (${formatTimeDisplay(effectiveTime24, language)})`
+        : anchorStr
+    );
+  } else if (effectiveTime24) {
+    metaParts.push(formatTimeDisplay(effectiveTime24, language));
   }
   if (project) {
     metaParts.push(project.name);
@@ -127,23 +240,8 @@ export const TaskRow = React.memo(function TaskRow({
           aria-hidden="true"
           className="absolute inset-0 flex items-center justify-between px-5 rounded-2xl bg-elevated"
         >
-          <span className="flex items-center gap-1.5 text-xs font-bold text-emerald-600 dark:text-emerald-400">
-            <Check className="w-4 h-4" />
-            {t.actions.complete}
-          </span>
-          <span className="flex items-center gap-1.5 text-xs font-bold text-amber-600 dark:text-amber-400">
-            {dragX < -130 ? (
-              <>
-                <Trash2 className="w-4 h-4 text-rose-500" />
-                <span className="text-rose-500">{t.actions.delete}</span>
-              </>
-            ) : (
-              <>
-                <CalendarClock className="w-4 h-4" />
-                <span>{t.actions.postpone}</span>
-              </>
-            )}
-          </span>
+          {renderSwipeHint(effectiveSwipe.right)}
+          {renderSwipeHint(effectiveSwipe.left)}
         </div>
       )}
 
@@ -195,7 +293,7 @@ export const TaskRow = React.memo(function TaskRow({
               }`}
               style={
                 !isCompleted && !isSelected
-                  ? { borderColor: getPriorityColor(task.priority) }
+                  ? { borderColor: getPriorityColor(task.priority, priorityStyles) }
                   : undefined
               }
             >
@@ -210,6 +308,9 @@ export const TaskRow = React.memo(function TaskRow({
             className="flex-1 min-w-0 text-start py-0.5 focus:outline-none"
           >
             <div className="flex items-center gap-1.5">
+              {task.pinned && (
+                <Pin className="w-3.5 h-3.5 accent-text shrink-0" aria-hidden="true" />
+              )}
               <span
                 className={`text-sm font-semibold leading-snug break-words ${
                   isCompleted ? 'line-through text-muted' : 'text-primary'
@@ -239,11 +340,53 @@ export const TaskRow = React.memo(function TaskRow({
                 ))}
               </div>
             )}
+
+            {visibleCardFields.length > 0 && (
+              <div className="mt-1.5 flex flex-wrap gap-1">
+                {visibleCardFields.map((cf) => {
+                  const val = task.customFields?.[cf.id];
+                  const formatted = formatCustomFieldDisplay(cf, val, language);
+                  const chipColor = getCustomFieldChipColor(cf, val);
+                  if (!formatted) return null;
+                  return (
+                    <span
+                      key={cf.id}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium bg-elevated border border-subtle text-secondary max-w-full"
+                      style={
+                        chipColor
+                          ? {
+                              backgroundColor: `${chipColor}18`,
+                              borderColor: `${chipColor}45`,
+                              color: chipColor,
+                            }
+                          : undefined
+                      }
+                    >
+                      <span className="opacity-70 shrink-0">{cf.name}:</span>
+                      <span className="truncate font-semibold">{formatted}</span>
+                    </span>
+                  );
+                })}
+              </div>
+            )}
           </button>
 
-          {/* Quick desktop/tablet actions (hidden in selection mode) */}
-          {!selectionMode && !isCompleted && (
+          {/* Quick desktop/tablet actions (hidden in selection mode or compact Kanban cards) */}
+          {!selectionMode && !isCompleted && !hideQuickActions && (
             <div className="hidden sm:flex items-center gap-0.5 shrink-0">
+              {flags.focusMode && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    openFocus(task, true);
+                  }}
+                  aria-label={`${t.focus.startFocus} ${task.title}`}
+                  className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl text-muted hover:text-[var(--accent)] hover:bg-elevated transition-colors"
+                >
+                  <Play className="w-4 h-4" />
+                </button>
+              )}
               <button
                 type="button"
                 onClick={(e) => {

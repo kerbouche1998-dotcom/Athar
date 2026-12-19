@@ -3,10 +3,11 @@ import { CalendarDays, Plus } from 'lucide-react';
 import { getT } from '../../i18n/translations';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import { useTaskStore } from '../../store/useTaskStore';
+import { useNativeUiStore } from '../../store/useNativeUiStore';
 import {
   formatDisplayDate,
   formatWeekdayHeader,
-  getTodayISO,
+  getEffectiveTodayISO,
 } from '../../utils/dates';
 import { getUpcomingGroups } from '../../utils/taskFilters';
 import { VirtualizedTaskList } from '../tasks/VirtualizedTaskList';
@@ -15,11 +16,13 @@ export function UpcomingView() {
   const tasks = useTaskStore((s) => s.tasks);
   const setQuickAddOpen = useTaskStore((s) => s.setQuickAddOpen);
   const language = useSettingsStore((s) => s.language);
+  const dayStartsAt = useSettingsStore((s) => s.dayStartsAt);
   const useHijri = useSettingsStore((s) => s.useHijri);
   const flags = useSettingsStore((s) => s.featureFlags);
+  const dayRolloverTick = useNativeUiStore((s) => s.dayRolloverTick);
   const t = getT(language);
 
-  const todayISO = getTodayISO();
+  const todayISO = useMemo(() => getEffectiveTodayISO(dayStartsAt), [dayStartsAt, dayRolloverTick]);
   const groups = useMemo(() => getUpcomingGroups(tasks, todayISO, 14), [tasks, todayISO]);
 
   return (

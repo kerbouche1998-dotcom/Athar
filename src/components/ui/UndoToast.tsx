@@ -19,10 +19,15 @@ export function UndoToast() {
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: 20 }}
           transition={{ duration: 0.18 }}
-          className="fixed bottom-20 md:bottom-6 inset-x-4 md:inset-x-auto md:end-6 md:min-w-[340px] z-40"
+          className="fixed bottom-safe-toast md:bottom-6 inset-x-4 md:inset-x-auto md:end-6 md:min-w-[340px] z-40"
         >
           <div className="flex items-center justify-between gap-3 px-4 py-2 rounded-2xl bg-slate-900 dark:bg-slate-800 text-white shadow-xl border border-slate-700/60">
-            <span className="text-sm font-medium truncate">{undoToast.message}</span>
+            <span
+              dir={language === 'ar' ? 'rtl' : 'ltr'}
+              className="text-sm font-medium truncate"
+            >
+              <bdi>{undoToast.message}</bdi>
+            </span>
             <div className="flex items-center gap-1 shrink-0">
               <button
                 type="button"
@@ -38,7 +43,7 @@ export function UndoToast() {
               <button
                 type="button"
                 onClick={dismissToast}
-                aria-label="Dismiss"
+                aria-label={t.actions.cancel}
                 className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-slate-400 hover:text-white"
               >
                 <X className="w-4 h-4" />

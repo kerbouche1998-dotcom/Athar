@@ -26,7 +26,7 @@ export function OnboardingFlow() {
   };
 
   return (
-    <div className="min-h-dvh bg-canvas text-primary flex items-center justify-center p-4 sm:p-6">
+    <div className="min-h-dvh bg-canvas text-primary flex items-center justify-center p-4 sm:p-6 pt-safe-pad pb-safe-pad">
       <div className="w-full max-w-lg bg-surface border border-subtle rounded-3xl p-6 sm:p-8 shadow-xl space-y-6">
         {/* Top bar with language switcher and skip */}
         <div className="flex items-center justify-between">

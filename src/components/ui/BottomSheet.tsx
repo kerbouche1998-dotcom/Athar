@@ -1,6 +1,7 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useId, useRef } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { X } from 'lucide-react';
+import { pushOverlayClose } from '../../utils/overlayStack';
 
 interface BottomSheetProps {
   open: boolean;
@@ -17,14 +18,22 @@ export function BottomSheet({
   children,
   maxWidthClass = 'md:max-w-xl',
 }: BottomSheetProps) {
+  const sheetId = useId();
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
   useEffect(() => {
     if (!open) return;
+    const popOverlay = pushOverlayClose(`sheet:${sheetId}`, () => onCloseRef.current());
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') onCloseRef.current();
     };
     window.addEventListener('keydown', handleKey);
-    return () => window.removeEventListener('keydown', handleKey);
-  }, [open, onClose]);
+    return () => {
+      popOverlay();
+      window.removeEventListener('keydown', handleKey);
+    };
+  }, [open, sheetId]);
 
   return (
     <AnimatePresence>
@@ -49,7 +58,7 @@ export function BottomSheet({
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: '100%', opacity: 0.4 }}
             transition={{ type: 'spring', damping: 30, stiffness: 360 }}
-            className={`relative z-10 w-full ${maxWidthClass} bg-surface border-t md:border border-subtle rounded-t-3xl md:rounded-2xl shadow-2xl max-h-[90dvh] flex flex-col overflow-hidden pb-safe`}
+            className={`relative z-10 w-full ${maxWidthClass} bg-surface border-t md:border border-subtle rounded-t-3xl md:rounded-2xl shadow-2xl max-h-[calc(92dvh-var(--safe-top))] flex flex-col overflow-hidden pb-safe`}
           >
             <div className="pt-2.5 pb-1 flex justify-center md:hidden">
               <div className="w-10 h-1.5 rounded-full bg-slate-300 dark:bg-slate-700" />

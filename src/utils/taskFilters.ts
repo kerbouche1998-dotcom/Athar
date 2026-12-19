@@ -1,5 +1,18 @@
 import type { SubtaskNode, Task } from '../types';
-import { addDaysISO, getTodayISO } from './dates';
+import { addDaysISO, getTodayISO, toLocalDateISO } from './dates';
+
+function collectSubtaskTitles(nodes: SubtaskNode[] | undefined): string {
+  if (!Array.isArray(nodes) || nodes.length === 0) return '';
+  let out = '';
+  for (const node of nodes) {
+    if (!node) continue;
+    if (node.title) out += `${node.title} `;
+    if (Array.isArray(node.children) && node.children.length > 0) {
+      out += collectSubtaskTitles(node.children);
+    }
+  }
+  return out;
+}
 
 export function countSubtasks(nodes: SubtaskNode[]): { total: number; done: number } {
   let total = 0;
@@ -76,7 +89,8 @@ export function getInboxTasks(tasks: Task[]): Task[] {
 export function getTodayBuckets(
   tasks: Task[],
   todayISO: string = getTodayISO(),
-  eveningEnabled: boolean = true
+  eveningEnabled: boolean = true,
+  dayStartsAt: string = '00:00'
 ) {
   const overdue: Task[] = [];
   const today: Task[] = [];
@@ -85,7 +99,7 @@ export function getTodayBuckets(
 
   for (const t of tasks) {
     if (t.status === 'completed') {
-      if (t.completedAt && t.completedAt.slice(0, 10) === todayISO) {
+      if (t.completedAt && toLocalDateISO(t.completedAt, dayStartsAt) === todayISO) {
         completed.push(t);
       }
       continue;
@@ -156,6 +170,7 @@ export function filterTasks(
   const q = options.query.trim().toLowerCase();
   return sortTasks(
     tasks.filter((t) => {
+      if (t.status === 'archived') return false;
       if (!options.includeCompleted && t.status === 'completed') return false;
       if (options.priority && t.priority !== options.priority) return false;
       if (options.projectId && t.projectId !== options.projectId) return false;
@@ -163,7 +178,7 @@ export function filterTasks(
 
       if (q) {
         const labelText = t.labelIds.map((id) => labelNameById[id] ?? '').join(' ');
-        const subtaskText = JSON.stringify(t.subtasks).toLowerCase();
+        const subtaskText = collectSubtaskTitles(t.subtasks);
         const haystack = `${t.title} ${t.notes} ${labelText} ${subtaskText}`.toLowerCase();
         if (!haystack.includes(q)) return false;
       }
